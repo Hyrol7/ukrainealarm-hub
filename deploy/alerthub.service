@@ -1,0 +1,76 @@
+[Unit]
+Description=alerthub — повітряні тривоги ukrainealarm: прийом webhook, звірка з API, MariaDB, API для пристроїв
+After=network-online.target mariadb.service mysql.service
+Wants=network-online.target
+# Ніколи не «здаватися»: без цього systemd припиняє перезапуски після 5 падінь за 10 с.
+StartLimitIntervalSec=0
+
+[Service]
+# notify: systemd чекає READY=1, а WATCHDOG=1 має надходити частіше за WatchdogSec —
+# інакше завислу (а не лише впалу) службу буде перезапущено.
+Type=notify
+NotifyAccess=main
+WatchdogSec=30
+User=alerthub
+Group=alerthub
+EnvironmentFile=/etc/alerthub/alerthub.env
+# Go тримає купу в межах, щоб не впертися в MemoryMax нижче
+Environment=GOMEMLIMIT=300MiB
+ExecStart=/usr/local/bin/alerthub run
+Restart=always
+RestartSec=2
+# Дані — у MariaDB; тут лише робоча тека служби.
+StateDirectory=alerthub
+StateDirectoryMode=0750
+# Сокет керування токенами: /run/alerthub/admin.sock (0600) — лише root і сама служба
+RuntimeDirectory=alerthub
+RuntimeDirectoryMode=0750
+UMask=0077
+TimeoutStopSec=10
+LimitNOFILE=65536
+
+# Пріоритет: тривоги важливіші за все інше на сервері
+Nice=-5
+IOSchedulingClass=best-effort
+IOSchedulingPriority=0
+
+# Мережа. Служба ходить до API ukrainealarm (або до проміжного proxy, UA_API_BASE) і, якщо
+# DB_DSN — tcp, до сервера БД. Щоб ядро заборонило все інше, розкоментуйте й перелічіть
+# дозволені адреси (localhost — reverse proxy і MariaDB на цьому сервері), напр.:
+#IPAddressDeny=any
+#IPAddressAllow=localhost 10.77.0.1
+
+# Ізоляція
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Жодної пам'яті, що одночасно записувана й виконувана: впроваджений код не запуститься.
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+PrivateUsers=yes
+RemoveIPC=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+MemoryMax=400M
+
+[Install]
+WantedBy=multi-user.target
