@@ -1125,6 +1125,7 @@ func sqlOpenRO(t testing.TB, st *Store) (*sql.DB, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	db.SetMaxIdleConns(0) // без простих з'єднань: тести відкривають сотні баз поспіль
 	t.Cleanup(func() { db.Close() })
 	return db, nil
 }
@@ -1253,6 +1254,7 @@ func TestAllThreatSequences(t *testing.T) {
 		if strings.Join(got, "; ") != strings.Join(exp, "; ") {
 			t.Fatalf("%s: threat intervals %v, want %v", strings.Join(label, "→"), got, exp)
 		}
+		db.Close()
 		total++
 	}
 	t.Logf("checked %d threat sequences", total)
