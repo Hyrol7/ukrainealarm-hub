@@ -1,0 +1,20 @@
+# Зміни
+
+## 1.0.0
+
+Перший випуск: [ukrainealarm-alertd](https://github.com/Hyrol7/ukrainealarm-alertd) 1.0.1 і
+[ukrainealarm-alertcast](https://github.com/Hyrol7/ukrainealarm-alertcast) 1.2.0 в одній службі.
+
+- Одна програма `alerthub`: збирач (webhook + щохвилинна звірка з API) і роздача (API для
+  пристроїв, потоки SSE, сумісність з v3, адмінка) в одному процесі; роздача читає збирача через
+  слухач у пам'яті, без мережі й окремого порту.
+- База — MariaDB 10.6+ / MySQL 8 замість двох файлів SQLite (`DB_DSN`); типово локальна MariaDB
+  через сокет із входом за системним користувачем, без пароля.
+- `alerthub import` — перенесення журналу, сесій, токенів, метрик і адмінки з SQLite-баз
+  alertd і alertcast; нумерація подій (`epoch`) зберігається.
+- Одна служба systemd `alerthub`, одні налаштування `/etc/alerthub/alerthub.env`, один
+  інсталятор, що створює й базу в локальній MariaDB.
+- Сервер без публічної адреси: webhook, API й адмінка — через proxy в тунелі
+  (`TRUSTED_PROXIES`), опитування API — через proxy (`UA_API_BASE`).
+- Локальний API збирача — на `LOCAL_LISTEN` під `/collector/`.
+- Свіжість даних після старту видно за секунду (раніше — до 10 с).
