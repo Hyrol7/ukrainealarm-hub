@@ -1,0 +1,5 @@
+/dist/
+/alerthub
+*.db
+*.db-wal
+*.db-shm
