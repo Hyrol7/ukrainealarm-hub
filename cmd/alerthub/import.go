@@ -11,8 +11,22 @@ import (
 	"github.com/Hyrol7/ukrainealarm-hub/internal/cast"
 	"github.com/Hyrol7/ukrainealarm-hub/internal/collector"
 	"github.com/Hyrol7/ukrainealarm-hub/internal/db"
+	"github.com/go-sql-driver/mysql"
 	_ "github.com/ncruces/go-sqlite3/driver"
 )
+
+// rootSocketDSN: імпорт запускають через sudo, а типовий вхід у MariaDB через сокет
+// (unix_socket) пускає лише системного користувача з тим самим ім'ям — alerthub. Тож від
+// root через сокет без пароля підключаємося як MariaDB root: та сама база, вхід тим самим
+// способом. DSN з паролем чи tcp не змінюється.
+func rootSocketDSN(dsn string, euid int) string {
+	cfg, err := mysql.ParseDSN(dsn)
+	if err != nil || euid != 0 || cfg.Net != "unix" || cfg.Passwd != "" || cfg.User == "root" {
+		return dsn
+	}
+	cfg.User = "root"
+	return cfg.FormatDSN()
+}
 
 // importTables — що переноситься з колишніх SQLite-баз alertd і alertcast, стовпці як у них.
 var importTables = []struct {
@@ -52,7 +66,7 @@ func importCmd(dsn string, args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if err := importDBs(dsn, map[string]string{"alertd": *alertd, "alertcast": *alertcast}); err != nil {
+	if err := importDBs(rootSocketDSN(dsn, os.Geteuid()), map[string]string{"alertd": *alertd, "alertcast": *alertcast}); err != nil {
 		fmt.Fprintln(os.Stderr, "помилка:", err)
 		return 1
 	}
