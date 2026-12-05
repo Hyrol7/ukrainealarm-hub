@@ -1,5 +1,11 @@
 # Зміни
 
+## 1.0.1
+
+- `sudo alerthub import` з типовим входом у MariaDB через сокет більше не падає з «Access denied
+  for user 'alerthub'@'localhost'»: від root імпорт підключається до тієї ж бази як MariaDB root
+  (теж через сокет, без пароля). Обхід для 1.0.0: `sudo -u alerthub alerthub import …`.
+
 ## 1.0.0
 
 Перший випуск: [ukrainealarm-alertd](https://github.com/Hyrol7/ukrainealarm-alertd) 1.0.1 і
