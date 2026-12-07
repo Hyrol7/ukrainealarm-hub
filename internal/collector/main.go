@@ -293,7 +293,7 @@ func checkCode(cfg Config) int {
 	if st != nil && !direct {
 		// Служба вже працює з API — не витрачаємо ліміт, а питаємо її.
 		step("служба", func() (string, error) {
-			return fmt.Sprintf("alertd %v працює %v, ключ: %v", st["version"], st["uptime"], st["signingKey"]), nil
+			return fmt.Sprintf("збирач %v працює %v, ключ: %v", st["version"], st["uptime"], st["signingKey"]), nil
 		})
 		step("API (зі служби)", func() (string, error) {
 			if p, ok := st["apiPausedUntil"].(string); ok && p != "" {
@@ -333,7 +333,7 @@ func checkCode(cfg Config) int {
 			resp.Body.Close()
 			switch {
 			case resp.StatusCode == 401 && strings.Contains(string(body), `data-code="401"`):
-				return "ланцюжок до alertd працює (непідписаний запит отримав 401 від alertd)", nil
+				return "ланцюжок до збирача працює (непідписаний запит отримав 401 від збирача)", nil
 			case resp.StatusCode == 403:
 				return "", fmt.Errorf("HTTP 403: запит блокує CDN або фаєрвол перед alertd (напр. Cloudflare WAF / Bot Fight Mode)")
 			case resp.StatusCode == 404 && strings.Contains(string(body), `data-code="404"`):

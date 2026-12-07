@@ -5,6 +5,13 @@
 - `sudo alerthub import` з типовим входом у MariaDB через сокет більше не падає з «Access denied
   for user 'alerthub'@'localhost'»: від root імпорт підключається до тієї ж бази як MariaDB root
   (теж через сокет, без пароля). Обхід для 1.0.0: `sudo -u alerthub alerthub import …`.
+- `alerthub subscribe | update | unsubscribe` при запущеній службі йдуть через неї (сокет
+  `ADMIN_SOCKET`, лише root), у її черзі запитів до API: більше не чекають нескінченно на ліміт
+  і не потребують зупинки служби. Новий домен у `PUBLIC_HOOK_URL` — без перезапуску; новий
+  `HOOK_SECRET` — після `systemctl restart alerthub`. Без служби запит іде напряму, як раніше.
+- Якщо ключ підпису (`/webhook-public.pem`) закриває Cloudflare-перевірка, у журналі тепер
+  виразна помилка з підказкою покласти ключ у `PUBKEY_FILE` замість голого «HTTP 403».
+- `alerthub check` називає частини служби «збирач» і «роздача» замість alertd і alertcast.
 
 ## 1.0.0
 
