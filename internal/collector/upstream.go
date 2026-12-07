@@ -383,8 +383,21 @@ func (u *Upstream) PublicKey(ctx context.Context) (*rsa.PublicKey, []byte, error
 		return nil, nil, err
 	}
 	if resp.StatusCode != 200 {
+		if isCloudflareChallenge(resp, data) {
+			return nil, nil, fmt.Errorf("public key: HTTP %d, Cloudflare challenge: ukrainealarm не віддає ключ автоматичним клієнтам; завантажте %s/webhook-public.pem у браузері й вкажіть файл у PUBKEY_FILE", resp.StatusCode, u.base)
+		}
 		return nil, nil, fmt.Errorf("public key: HTTP %d", resp.StatusCode)
 	}
 	k, err := parsePublicKey(data)
 	return k, data, err
+}
+
+// isCloudflareChallenge: відповідь — сторінка перевірки Cloudflare («Just a moment...»), а не дані API.
+func isCloudflareChallenge(resp *http.Response, body []byte) bool {
+	if resp.Header.Get("Cf-Mitigated") == "challenge" {
+		return true
+	}
+	return (resp.StatusCode == 403 || resp.StatusCode == 503) &&
+		strings.Contains(resp.Header.Get("Server"), "cloudflare") &&
+		bytes.Contains(body, []byte("Just a moment"))
 }
