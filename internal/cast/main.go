@@ -324,6 +324,8 @@ type Options struct {
 	// Collector — локальний API збирача, доступний на LOCAL_LISTEN під /collector/ (лише loopback):
 	// для «alerthub check» і діагностики.
 	Collector http.Handler
+	// Webhook — subscribe/update/unsubscribe через збирача в тому ж процесі (команда webhook сокета).
+	Webhook func(ctx context.Context, cmd, url string) (string, error)
 }
 
 // Run — служба до скасування ctx.
@@ -349,7 +351,7 @@ func Run(ctx context.Context, cfg Config, o Options) error {
 		src.hc.Transport = &http.Transport{DialContext: o.AlertdDial, Proxy: nil, DisableCompression: true}
 		src.healthEvery = time.Second // у тому ж процесі запит дешевий: свіжість видно одразу після першої звірки
 	}
-	app := &App{cfg: cfg, state: state, src: src, tokens: tokens, hub: hub, start: time.Now(), sessions: NewSessions(),
+	app := &App{cfg: cfg, state: state, src: src, tokens: tokens, hub: hub, start: time.Now(), sessions: NewSessions(), webhook: o.Webhook,
 		guard: newIPGuard(cfg.IPRPM, cfg.AuthFailLimit, cfg.AuthFailWindow, cfg.AuthBan)}
 	if err := app.attachDB(); err != nil {
 		return fmt.Errorf("db: %w", err)

@@ -2,6 +2,7 @@ package cast
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -33,6 +34,7 @@ type App struct {
 	adStats  alertdStatsCache
 	index    indexCache
 	start    time.Time
+	webhook  func(ctx context.Context, cmd, url string) (string, error)
 
 	reqTotal, reqDenied, reqLimited, reqErrors atomic.Int64
 
