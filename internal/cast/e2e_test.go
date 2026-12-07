@@ -174,7 +174,7 @@ func TestBinaryEndToEnd(t *testing.T) {
 	// alertd недоступний: служба стартує, check показує проблему
 	fake.down.Store(true)
 	e.start()
-	if out, err := e.cli("check"); err == nil || !strings.Contains(out, "✗ alertd") {
+	if out, err := e.cli("check"); err == nil || !strings.Contains(out, "✗ збирач") {
 		t.Fatalf("check with alertd down:\n%s", out)
 	}
 	e.stop()
