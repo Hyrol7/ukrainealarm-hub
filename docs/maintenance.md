@@ -63,6 +63,12 @@ sudo alerthub update          # змінити адресу (новий доме
 sudo alerthub unsubscribe
 ```
 
+Коли служба працює, команди йдуть через неї, у її черзі запитів до API: зупиняти службу
+не треба, команда лише чекає свого місця (до хвилини). Новий домен у `PUBLIC_HOOK_URL`
+підхоплюється без перезапуску; новий `HOOK_SECRET` — лише після
+`sudo systemctl restart alerthub`, інакше команда відмовить. Якщо служба не запущена,
+запит іде напряму.
+
 ## Діагностика
 
 | Ознака | Що перевірити |
@@ -70,6 +76,7 @@ sudo alerthub unsubscribe
 | `check`: публічна адреса ✗ | reverse proxy і DNS сайту webhook, Cloudflare WAF ([proxy.md](proxy.md#перевірка)) |
 | `check`: API ✗ або `apiPausedUntil` | `UA_TOKEN`; вихід до `UA_API_BASE` (proxy, `IPAddressAllow`) |
 | `/health` 503 | звірка з API давно не вдавалась — див. рядок вище й журнал |
+| журнал: `public key: … Cloudflare challenge` | ukrainealarm не віддає ключ підпису програмам: завантажте `/webhook-public.pem` у браузері й вкажіть файл у `PUBKEY_FILE` |
 | `webhooks.rejected` росте | хтось підбирає адресу або ключ ukrainealarm змінився (у журналі — «public key changed») |
 | служба не стартує: `MariaDB (…)` | `systemctl status mariadb`, `DB_DSN`, права користувача ([database.md](database.md)) |
 | `db.dropped` > 0 | місце на диску сервера БД, журнал MariaDB |

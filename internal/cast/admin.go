@@ -2,6 +2,7 @@ package cast
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -31,7 +32,9 @@ type adminReq struct {
 	Level  string    `json:"level,omitempty"`
 	PwHash string    `json:"pwHash,omitempty"` // admin-set
 	Secret string    `json:"secret,omitempty"`
-	Actor  string    `json:"-"` // хто: адреса адміна з панелі; для CLI — порожньо
+	Hook   string    `json:"hook,omitempty"` // webhook: subscribe | update | unsubscribe
+	URL    string    `json:"url,omitempty"`  // webhook: PUBLIC_HOOK_URL
+	Actor  string    `json:"-"`              // хто: адреса адміна з панелі; для CLI — порожньо
 }
 
 type adminResp struct {
@@ -104,6 +107,9 @@ func (a *App) adminConn(c net.Conn) {
 		json.NewEncoder(c).Encode(adminResp{Error: "bad request"})
 		return
 	}
+	if req.Op == "webhook" { // чекає свого місця в черзі запитів до API (до хвилини) і можливу паузу після 429
+		_ = c.SetDeadline(time.Now().Add(webhookTimeout + 30*time.Second))
+	}
 	resp := a.admin(req)
 	json.NewEncoder(c).Encode(resp)
 }
@@ -171,6 +177,18 @@ func (a *App) admin(req adminReq) adminResp {
 		n := a.admAuth.LogoutAll()
 		a.journal.Add("login", "", "Усі сесії адміна завершено з консолі (%d)", n)
 		return adminResp{OK: true, Message: fmt.Sprintf("Завершено сесій: %d", n)}
+	case "webhook":
+		if req.Actor != "" || a.webhook == nil { // лише з сокета (root) і лише в одній службі зі збирачем
+			return fail(errors.New("forbidden"))
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), webhookTimeout)
+		defer cancel()
+		resp, err := a.webhook(ctx, req.Hook, req.URL)
+		if err != nil {
+			return fail(err)
+		}
+		a.journal.Add("service", "", "Webhook ukrainealarm: %s (з консолі)", req.Hook)
+		return adminResp{OK: true, Message: resp}
 	case "test-show":
 		return adminResp{OK: true, Test: a.state.TestAlerts()}
 	case "revoke":
@@ -194,6 +212,34 @@ func orDefault(s, d string) string {
 }
 
 // ---------- CLI ----------
+
+const webhookTimeout = 5 * time.Minute
+
+// WebhookViaService — subscribe | update | unsubscribe через запущену службу, у її черзі запитів
+// до API: окремий клієнт інакше змагається зі щохвилинною звіркою за той самий ліміт.
+// reached=false — служба не запущена (сокета немає або він мертвий): тоді можна йти напряму.
+func WebhookViaService(cfg Config, cmd, url string) (msg string, reached bool, err error) {
+	c, err := net.DialTimeout("unix", cfg.AdminSocket, 3*time.Second)
+	if err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			return "", true, errors.New("немає доступу до сокета служби — запустіть через sudo")
+		}
+		return "", false, err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(webhookTimeout + time.Minute))
+	if err := json.NewEncoder(c).Encode(adminReq{Op: "webhook", Hook: cmd, URL: url}); err != nil {
+		return "", true, err
+	}
+	var resp adminResp
+	if err := json.NewDecoder(bufio.NewReader(c)).Decode(&resp); err != nil {
+		return "", true, errors.New("служба закрила з'єднання (див. journalctl -u alerthub)")
+	}
+	if !resp.OK {
+		return "", true, errors.New(resp.Error)
+	}
+	return resp.Message, true, nil
+}
 
 func adminCall(sock string, req adminReq) (adminResp, error) {
 	c, err := net.DialTimeout("unix", sock, 3*time.Second)

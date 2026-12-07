@@ -74,6 +74,7 @@ type fakeUA struct {
 	idx    int
 	alerts string
 	calls  int
+	hooks  []string // "МЕТОД адреса" запитів /api/v3/webhook
 }
 
 func (f *fakeUA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -93,6 +94,13 @@ func (f *fakeUA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"lastActionIndex":%d}`, f.idx)
 	case "/api/v3/alerts":
 		io.WriteString(w, f.alerts)
+	case "/api/v3/webhook":
+		var b struct {
+			URL string `json:"webHookUrl"`
+		}
+		json.NewDecoder(r.Body).Decode(&b)
+		f.hooks = append(f.hooks, r.Method+" "+b.URL)
+		io.WriteString(w, `{"ok":true}`)
 	default:
 		http.NotFound(w, r)
 	}
@@ -249,6 +257,26 @@ func TestHubEndToEnd(t *testing.T) {
 
 	if out, err := cli("check"); !strings.Contains(out, "== збирач") || !strings.Contains(out, "== роздача") {
 		t.Fatalf("check: %v\n%s", err, out)
+	}
+
+	// subscribe/update/unsubscribe ідуть через службу, у її черзі запитів до API
+	hookURL := "https://hook.example.com/hook/" + secret
+	env = append(env, "PUBLIC_HOOK_URL="+hookURL)
+	if out, err := cli("update"); err != nil || !strings.Contains(out, "через службу") || !strings.Contains(out, "update: OK") {
+		t.Fatalf("update: %v\n%s", err, out)
+	}
+	ua.mu.Lock()
+	hooks := append([]string(nil), ua.hooks...)
+	ua.mu.Unlock()
+	if len(hooks) != 1 || hooks[0] != "PATCH "+hookURL {
+		t.Fatalf("webhook requests: %q", hooks)
+	}
+	// адреса з іншим секретом, ніж у запущеної служби: служба відмовляє й просить перезапуск
+	other := append(append([]string(nil), env...), "HOOK_SECRET=other-secret-0123456789abcdef0", "PUBLIC_HOOK_URL=https://hook.example.com/hook/other-secret-0123456789abcdef0")
+	c := exec.Command(bin, "update")
+	c.Env = other
+	if out, err := c.CombinedOutput(); err == nil || !strings.Contains(string(out), "перезапустіть") {
+		t.Fatalf("update with foreign secret: %v\n%s", err, out)
 	}
 
 	cmd.Process.Signal(syscall.SIGTERM)

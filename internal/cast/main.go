@@ -324,6 +324,8 @@ type Options struct {
 	// Collector — локальний API збирача, доступний на LOCAL_LISTEN під /collector/ (лише loopback):
 	// для «alerthub check» і діагностики.
 	Collector http.Handler
+	// Webhook — subscribe/update/unsubscribe через збирача в тому ж процесі (команда webhook сокета).
+	Webhook func(ctx context.Context, cmd, url string) (string, error)
 }
 
 // Run — служба до скасування ctx.
@@ -349,7 +351,7 @@ func Run(ctx context.Context, cfg Config, o Options) error {
 		src.hc.Transport = &http.Transport{DialContext: o.AlertdDial, Proxy: nil, DisableCompression: true}
 		src.healthEvery = time.Second // у тому ж процесі запит дешевий: свіжість видно одразу після першої звірки
 	}
-	app := &App{cfg: cfg, state: state, src: src, tokens: tokens, hub: hub, start: time.Now(), sessions: NewSessions(),
+	app := &App{cfg: cfg, state: state, src: src, tokens: tokens, hub: hub, start: time.Now(), sessions: NewSessions(), webhook: o.Webhook,
 		guard: newIPGuard(cfg.IPRPM, cfg.AuthFailLimit, cfg.AuthFailWindow, cfg.AuthBan)}
 	if err := app.attachDB(); err != nil {
 		return fmt.Errorf("db: %w", err)
@@ -553,21 +555,21 @@ func checkCmd(cfg Config) int {
 			return "", fmt.Errorf("не відповідає на %s (%v)", cfg.LocalListen, err)
 		}
 		serviceUp = true
-		return fmt.Sprintf("alertcast %s працює %s, токенів %d, потоків %d", st.Version, st.Uptime, st.Tokens, st.Streams.Total), nil
+		return fmt.Sprintf("роздача %s працює %s, токенів %d, потоків %d", st.Version, st.Uptime, st.Tokens, st.Streams.Total), nil
 	})
 	if serviceUp {
-		step("alertd", func() (string, error) {
+		step("збирач", func() (string, error) {
 			switch {
 			case !st.Source.Connected:
-				return "", fmt.Errorf("немає потоку з alertd (%s): %s", cfg.AlertdURL, orDash(st.Source.LastError))
+				return "", fmt.Errorf("немає потоку від збирача (%s): %s", cfg.AlertdURL, orDash(st.Source.LastError))
 			case st.Source.Stale:
-				return "", fmt.Errorf("дані застаріли: alertd востаннє звіряв стан з API %s", orDash(st.Source.VerifiedAt))
+				return "", fmt.Errorf("дані застаріли: збирач востаннє звіряв стан з API %s", orDash(st.Source.VerifiedAt))
 			}
 			return fmt.Sprintf("потік відкритий, регіонів %d, активних тривог %d, звірка %s",
 				st.State.Regions, st.State.ActiveAlerts, st.Source.VerifiedAt), nil
 		})
 	} else {
-		step("alertd", func() (string, error) {
+		step("збирач", func() (string, error) {
 			var h map[string]any
 			if _, err := getJSON(strings.TrimRight(cfg.AlertdURL, "/")+"/health", &h); err != nil {
 				return "", fmt.Errorf("недоступний: %v", err)
@@ -600,7 +602,7 @@ func checkCmd(cfg Config) int {
 			case err != nil && code == 0:
 				return "", err
 			case code == 401 && body.Error == "unauthorized":
-				return "ланцюжок до alertcast працює (запит без токена отримав 401 від alertcast)", nil
+				return "ланцюжок до роздачі працює (запит без токена отримав 401 від роздачі)", nil
 			case code == 403:
 				return "", errors.New("HTTP 403: блокує CDN або фаєрвол (напр. Cloudflare WAF / Bot Fight Mode)")
 			case code == 429:

@@ -1,6 +1,10 @@
 package collector
 
-import "github.com/Hyrol7/ukrainealarm-hub/internal/db"
+import (
+	"context"
+
+	"github.com/Hyrol7/ukrainealarm-hub/internal/db"
+)
 
 // Точки входу для alerthub (cmd/alerthub): збирач тривог у складі однієї служби.
 
@@ -12,6 +16,12 @@ func WebhookCmd(cfg Config, cmd string) { webhookCmd(cfg, cmd) }
 
 // Check — перевірка ключа підпису, служби, API і публічної адреси; 0 — усе гаразд.
 func Check(cfg Config) int { return checkCode(cfg) }
+
+// WebhookFunc — subscribe | update | unsubscribe для адреси url через запущену службу.
+type WebhookFunc func(ctx context.Context, cmd, url string) (string, error)
+
+// CheckHookURL — чи підходить PUBLIC_HOOK_URL для підписки (https, /hook/$HOOK_SECRET).
+func CheckHookURL(cfg Config) error { return checkHookURL(cfg.PublicURL, cfg.HookSecret) }
 
 // SetVersion — версія для журналу, /stats і сторінок.
 func SetVersion(v string) { version = v }

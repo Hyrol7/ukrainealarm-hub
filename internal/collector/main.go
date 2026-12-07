@@ -177,32 +177,60 @@ func need(ok bool, msg string) {
 	}
 }
 
-func webhookCmd(cfg Config, cmd string) {
-	need(cfg.Token != "", "не задано UA_TOKEN")
-	need(strings.HasPrefix(cfg.PublicURL, "https://"), "PUBLIC_HOOK_URL має починатися з https://")
-	need(cfg.HookSecret != "" && strings.HasSuffix(cfg.PublicURL, "/hook/"+cfg.HookSecret), "PUBLIC_HOOK_URL має закінчуватися на /hook/$HOOK_SECRET")
-	method := map[string]string{"subscribe": "POST", "update": "PATCH", "unsubscribe": "DELETE"}[cmd]
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	up := NewUpstream(cfg.APIBase, cfg.Token)
+var webhookMethods = map[string]string{"subscribe": "POST", "update": "PATCH", "unsubscribe": "DELETE"}
+
+// checkHookURL — адреса для підписки: https і закінчується на /hook/<секрет служби>.
+func checkHookURL(url, secret string) error {
+	if !strings.HasPrefix(url, "https://") {
+		return errors.New("PUBLIC_HOOK_URL має починатися з https://")
+	}
+	if secret == "" || !strings.HasSuffix(url, "/hook/"+secret) {
+		return errors.New("PUBLIC_HOOK_URL має закінчуватися на /hook/$HOOK_SECRET")
+	}
+	return nil
+}
+
+// webhookCall — subscribe | update | unsubscribe; після 429 чекає паузу й пробує ще (до 4 спроб).
+func webhookCall(ctx context.Context, up *Upstream, cmd, url string, onWait func(until time.Time)) (string, error) {
+	method, ok := webhookMethods[cmd]
+	if !ok {
+		return "", fmt.Errorf("невідома команда %q", cmd)
+	}
 	var resp string
 	var err error
 	for attempt := 1; ; attempt++ {
-		resp, err = up.Webhook(ctx, method, cfg.PublicURL)
+		resp, err = up.Webhook(ctx, method, url)
 		rl, limited := isRateLimited(err)
 		if !limited || attempt >= 4 {
 			break
 		}
-		fmt.Printf("ліміт запитів API, чекаю до %s і пробую ще раз…\n", rl.Until.Format("15:04:05"))
+		if onWait != nil {
+			onWait(rl.Until)
+		}
 		if !sleepCtx(ctx, time.Until(rl.Until)) {
 			break
 		}
 	}
+	return strings.TrimSpace(resp), err
+}
+
+// webhookCmd — запит напряму, окремим клієнтом. Коли служба працює, alerthub іде через неї
+// (її черга запитів до API), інакше обидва змагаються за той самий ліміт.
+func webhookCmd(cfg Config, cmd string) {
+	need(cfg.Token != "", "не задано UA_TOKEN")
+	if err := checkHookURL(cfg.PublicURL, cfg.HookSecret); err != nil {
+		need(false, err.Error())
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	resp, err := webhookCall(ctx, NewUpstream(cfg.APIBase, cfg.Token), cmd, cfg.PublicURL, func(until time.Time) {
+		fmt.Printf("ліміт запитів API, чекаю до %s і пробую ще раз…\n", until.Format("15:04:05"))
+	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "помилка:", err)
 		os.Exit(1)
 	}
-	fmt.Printf("%s: OK %s\n", cmd, strings.TrimSpace(resp))
+	fmt.Printf("%s: OK %s\n", cmd, resp)
 }
 
 // serviceStats читає /stats запущеної служби; nil, якщо служба не відповідає.
@@ -265,7 +293,7 @@ func checkCode(cfg Config) int {
 	if st != nil && !direct {
 		// Служба вже працює з API — не витрачаємо ліміт, а питаємо її.
 		step("служба", func() (string, error) {
-			return fmt.Sprintf("alertd %v працює %v, ключ: %v", st["version"], st["uptime"], st["signingKey"]), nil
+			return fmt.Sprintf("збирач %v працює %v, ключ: %v", st["version"], st["uptime"], st["signingKey"]), nil
 		})
 		step("API (зі служби)", func() (string, error) {
 			if p, ok := st["apiPausedUntil"].(string); ok && p != "" {
@@ -305,7 +333,7 @@ func checkCode(cfg Config) int {
 			resp.Body.Close()
 			switch {
 			case resp.StatusCode == 401 && strings.Contains(string(body), `data-code="401"`):
-				return "ланцюжок до alertd працює (непідписаний запит отримав 401 від alertd)", nil
+				return "ланцюжок до збирача працює (непідписаний запит отримав 401 від збирача)", nil
 			case resp.StatusCode == 403:
 				return "", fmt.Errorf("HTTP 403: запит блокує CDN або фаєрвол перед alertd (напр. Cloudflare WAF / Bot Fight Mode)")
 			case resp.StatusCode == 404 && strings.Contains(string(body), `data-code="404"`):
@@ -390,6 +418,8 @@ type Options struct {
 	LocalLn    net.Listener       // замість LOCAL_LISTEN
 	Ready      func(http.Handler) // викликається з обробником локального API, коли служба готова
 	Supervised bool               // не надсилати READY/WATCHDOG у systemd
+	// Webhook отримує функцію для subscribe/update/unsubscribe через чергу запитів служби до API.
+	Webhook func(WebhookFunc)
 }
 
 // Run — служба до скасування ctx.
@@ -406,6 +436,19 @@ func Run(ctx context.Context, cfg Config, o Options) error {
 	}
 	up := NewUpstream(cfg.APIBase, cfg.Token)
 	up.SetMinGap(cfg.APIMinGap)
+	if o.Webhook != nil {
+		o.Webhook(func(ctx context.Context, cmd, url string) (string, error) {
+			// Секрет у адресі має бути той, який перевіряє ця служба, інакше webhook отримуватимуть 404.
+			if err := checkHookURL(url, cfg.HookSecret); err != nil {
+				return "", fmt.Errorf("%v (служба працює з іншим HOOK_SECRET — перезапустіть: sudo systemctl restart alerthub)", err)
+			}
+			resp, err := webhookCall(ctx, up, cmd, url, nil)
+			if err == nil {
+				logf("webhook %s: %s", cmd, resp)
+			}
+			return resp, err
+		})
+	}
 
 	// Ключ підпису вантажимо у фоні: поки його немає, webhook отримують 503 (Retry-After),
 	// але стан, звірка з API і локальний API вже працюють.

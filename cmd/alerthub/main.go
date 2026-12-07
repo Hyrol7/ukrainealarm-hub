@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/Hyrol7/ukrainealarm-hub/internal/cast"
@@ -79,7 +80,7 @@ func main() {
 			log.Fatal(err)
 		}
 	case "subscribe", "update", "unsubscribe":
-		collector.WebhookCmd(ccfg, cmd)
+		os.Exit(webhookCmd(ccfg, kcfg, cmd, split))
 	case "check":
 		code := 0
 		if !split {
@@ -131,13 +132,15 @@ func run(ctx context.Context, ccfg collector.Config, kcfg cast.Config, split boo
 		return err
 	}
 	mem := newMemListener()
+	var webhook atomic.Pointer[collector.WebhookFunc]
 	ready := make(chan http.Handler, 1)
 	cctx, cstop := context.WithCancel(ctx)
 	defer cstop()
 	cdone := make(chan error, 1)
 	go func() {
 		cdone <- collector.Run(cctx, ccfg, collector.Options{LocalLn: mem, Supervised: true,
-			Ready: func(h http.Handler) { ready <- h }})
+			Ready:   func(h http.Handler) { ready <- h },
+			Webhook: func(f collector.WebhookFunc) { webhook.Store(&f) }})
 	}()
 	var h http.Handler
 	select {
@@ -146,13 +149,43 @@ func run(ctx context.Context, ccfg collector.Config, kcfg cast.Config, split boo
 		return fmt.Errorf("збирач: %w", err)
 	}
 	kcfg.AlertdURL = "http://localhost" // ім'я для журналу: з'єднання йдуть через слухач у пам'яті
-	err := cast.Run(ctx, kcfg, cast.Options{AlertdDial: mem.Dial, Collector: h})
+	err := cast.Run(ctx, kcfg, cast.Options{AlertdDial: mem.Dial, Collector: h,
+		Webhook: func(ctx context.Context, cmd, url string) (string, error) {
+			f := webhook.Load()
+			if f == nil {
+				return "", errors.New("збирач ще не запущений")
+			}
+			return (*f)(ctx, cmd, url)
+		}})
 	cstop()
 	mem.Close()
 	if cerr := <-cdone; err == nil && cerr != nil {
 		err = fmt.Errorf("збирач: %w", cerr)
 	}
 	return err
+}
+
+// webhookCmd — через запущену службу, у її черзі запитів до API; якщо служба не працює — напряму.
+func webhookCmd(ccfg collector.Config, kcfg cast.Config, cmd string, split bool) int {
+	if !split {
+		if err := collector.CheckHookURL(ccfg); err != nil {
+			fmt.Fprintln(os.Stderr, "помилка:", err)
+			return 1
+		}
+		fmt.Println("через службу alerthub (чекає свого місця в черзі запитів до API, до хвилини)…")
+		msg, reached, err := cast.WebhookViaService(kcfg, cmd, ccfg.PublicURL)
+		if reached {
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "помилка:", err)
+				return 1
+			}
+			fmt.Printf("%s: OK %s\n", cmd, msg)
+			return 0
+		}
+		fmt.Println("служба не запущена — запит напряму")
+	}
+	collector.WebhookCmd(ccfg, cmd)
+	return 0
 }
 
 func envOr(k, def string) string {
