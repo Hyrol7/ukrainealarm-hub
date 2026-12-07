@@ -69,3 +69,22 @@ func TestImportFromSQLite(t *testing.T) {
 		t.Fatalf("second import: %v", err)
 	}
 }
+
+func TestRootSocketDSN(t *testing.T) {
+	sock := "alerthub@unix(/run/mysqld/mysqld.sock)/alerthub"
+	if got := rootSocketDSN(sock, 0); !strings.HasPrefix(got, "root@unix(/run/mysqld/mysqld.sock)/alerthub") {
+		t.Fatalf("root via socket: %s", got)
+	}
+	for _, tc := range []struct {
+		dsn  string
+		euid int
+	}{
+		{sock, 1000},
+		{"alerthub:pw@unix(/run/mysqld/mysqld.sock)/alerthub", 0},
+		{"alerthub@tcp(10.0.0.5:3306)/alerthub", 0},
+	} {
+		if got := rootSocketDSN(tc.dsn, tc.euid); got != tc.dsn {
+			t.Fatalf("%s (euid %d) changed to %s", tc.dsn, tc.euid, got)
+		}
+	}
+}
