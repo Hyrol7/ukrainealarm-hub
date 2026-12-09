@@ -36,7 +36,8 @@ ukrainealarm ◄──звірка: повний знімок раз на хви
 Потрібні Linux із systemd, MariaDB, домен з reverse proxy і токен API ukrainealarm.
 
 ```bash
-V=1.0.0
+# остання версія (без API GitHub і його лімітів)
+V=$(curl -fsSIL -o /dev/null -w '%{url_effective}' https://github.com/Hyrol7/ukrainealarm-hub/releases/latest); V=${V##*/v}
 cd "$(mktemp -d)"
 curl -fLO https://github.com/Hyrol7/ukrainealarm-hub/releases/download/v$V/alerthub-$V.tar.gz
 curl -fLO https://github.com/Hyrol7/ukrainealarm-hub/releases/download/v$V/SHA256SUMS
@@ -51,6 +52,8 @@ sudo alerthub subscribe
 sudo alerthub token add --name "Мій телефон" --regions 32
 ```
 
+Далі — щоденна резервна копія бази ([docs/maintenance.md](docs/maintenance.md#резервні-копії)).
+
 ```bash
 curl -H "Authorization: Bearer ac_…" "https://alerts.example.com/api/v1/status?regions=32"
 ```
@@ -61,11 +64,11 @@ curl -H "Authorization: Bearer ac_…" "https://alerts.example.com/api/v1/status
 |---|---|
 | [docs/api.md](docs/api.md) | **API для пристроїв**: токени, стан, потоки, помилки, сумісність з ukrainealarm, приклади (інтерактивно — `/docs` на сервері) |
 | [docs/install.md](docs/install.md) | перше розгортання крок за кроком |
-| [docs/proxy.md](docs/proxy.md) | Caddy, nginx, Cloudflare; VPN; сервер без публічної адреси |
+| [docs/proxy.md](docs/proxy.md) | Caddy, nginx, Cloudflare; VPN; сервер без публічної адреси, брандмауер |
 | [docs/database.md](docs/database.md) | MariaDB: підготовка, таблиці, запити, резервні копії, перенесення з alertd/alertcast |
 | [docs/tokens.md](docs/tokens.md) | токени пристроїв і обмеження |
 | [docs/admin.md](docs/admin.md) | вебадмінка: доступ через VPN, пароль + 2FA |
-| [docs/maintenance.md](docs/maintenance.md) | стан, журнал, оновлення, діагностика, видалення |
+| [docs/maintenance.md](docs/maintenance.md) | стан, журнал, оновлення, резервні копії, діагностика, видалення |
 | [docs/configuration.md](docs/configuration.md) | усі змінні `alerthub.env` |
 | [docs/security.md](docs/security.md) | модель загроз і захист |
 | [docs/collector-api.md](docs/collector-api.md) | локальний API збирача (для власних скриптів на сервері) |

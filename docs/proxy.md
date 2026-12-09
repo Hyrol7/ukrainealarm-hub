@@ -11,8 +11,23 @@ HTTP; назовні його публікує reverse proxy з TLS.
 | адмінка (`ADMIN_LISTEN`) | `127.0.0.1:8793` | `https://alerts-admin.example.com` — **лише з VPN** |
 | локальний (`LOCAL_LISTEN`) | `127.0.0.1:8792` | `/health`, `/stats`, `/collector/…` — лише для цього сервера, ніколи не публікуйте |
 
-Кожен вхід — окремий сайт (домен), і на кожен передавайте **весь сайт**: alerthub сам
-вирішує, що віддати світу, і на все невідоме відповідає однаковою 404.
+Кожен вхід — окремий сайт (домен), і на кожен достатньо передавати **весь сайт**: alerthub
+сам вирішує, що віддати світу, і на все невідоме відповідає однаковою 404.
+
+### Які шляхи пропускати
+
+Якщо proxy вміє обмежувати шляхи (Caddy `path`, nginx `location`, `wgctl site --paths` у
+[wgctl-hub](https://github.com/Hyrol7/wgctl-hub)), зайве можна відсікати ще до alerthub:
+
+| Сайт | Шляхи |
+|---|---|
+| webhook | `/hook/*`; за бажанням `/` і `/s` — для моніторингу |
+| API | `/`, `/s`, `/docs`, `/docs/`, `/docs.css`, `/docs.js`, `/api/*` |
+| адмінка | весь сайт (доступ і так лише з VPN) |
+
+Сторінка `/docs` бере оформлення й скрипт із `/docs.css` і `/docs.js`: без них вона
+відкривається без стилів і без інтерактивних прикладів. `alerthub check` перевіряє ланцюжок
+запитами `POST /hook/…` і `GET /api/v1/me`, тож ці шляхи мають проходити.
 
 ## Сервер без публічної адреси
 
@@ -59,11 +74,63 @@ UA_API_BASE=https://ua-api.example.com
   }
   ```
 
-  Ключ підпису webhook alerthub теж бере через цю адресу (`/webhook-public.pem`), коли
-  закріплений файлом ключ перестає підходити.
-- Обмеження з'єднань ядром (необов'язково): `sudo systemctl edit alerthub` →
-  `[Service]`, `IPAddressDeny=any`, `IPAddressAllow=localhost 10.77.0.1` — тоді служба
-  може з'єднатися лише з MariaDB на цьому сервері й з proxy.
+  З wgctl-hub такий сайт створює `wgctl site add ua-api https://api.ukrainealarm.com
+  --external` (доступ — лише ключу внутрішнього сервера).
+
+  Новий ключ підпису webhook (`/webhook-public.pem`) alerthub теж бере через цю адресу, коли
+  закріплений файлом ключ перестає підходити. Але ukrainealarm закриває цей файл
+  перевіркою Cloudflare для програм (403, «Just a moment…»), тож автоматично ключ зазвичай
+  не оновиться: тримайте його в `PUBKEY_FILE`, а якщо в журналі з'явиться `public key: …
+  Cloudflare challenge`, завантажте новий у браузері.
+- **Обмеження з'єднань ядром** (необов'язково): `sudo systemctl edit alerthub` →
+
+  ```ini
+  [Service]
+  IPAddressDeny=any
+  IPAddressAllow=localhost 10.77.0.1 10.77.0.50
+  ```
+
+  Обмеження діє в обидва боки: служба зможе з'єднуватися лише з MariaDB на цьому сервері й
+  з proxy і приймати з'єднання лише від них. Власна адреса в тунелі (`10.77.0.50`) потрібна,
+  якщо програми на цьому ж сервері (бот, скрипти) звертаються до alerthub за нею — для ядра
+  це не `localhost`. Вмикайте, коли `UA_API_BASE` уже йде через proxy: інакше служба не
+  дістанеться до API ukrainealarm.
+- **Брандмауер на внутрішньому сервері.** alerthub слухає лише адресу в тунелі, але Linux
+  приймає пакети на будь-яку свою адресу з будь-якого інтерфейсу: пристрій у локальній
+  мережі, якому прописали маршрут, дістанеться до портів напряму, в обхід proxy і його
+  обмежень. Пропускайте до служби лише proxy через тунель. Приклад `/etc/nftables.conf`
+  (тунель `wg0`, локальна мережа `eth0` 192.168.1.0/24, хаб WireGuard слухає UDP 51820;
+  SSH — через тунель і, як запасний вхід, з локальної мережі):
+
+  ```nft
+  #!/usr/sbin/nft -f
+  flush ruleset
+  table inet filter {
+    chain input {
+      type filter hook input priority filter; policy drop;
+      iif lo accept
+      ct state established,related accept
+      ct state invalid drop
+      meta l4proto { icmp, ipv6-icmp } accept
+      udp sport 51820 accept
+      iifname "wg0" ip saddr 10.77.0.1 tcp dport { 22, 8787, 8790, 8793 } accept
+      iifname "eth0" ip saddr 192.168.1.0/24 tcp dport 22 accept
+    }
+    chain forward { type filter hook forward priority filter; policy drop; }
+  }
+  ```
+
+  Застосовуйте з автовідкатом, не закриваючи поточну SSH-сесію:
+
+  ```bash
+  sudo nft -c -f /etc/nftables.conf && echo SYNTAX_OK
+  sudo systemd-run --on-active=5min --unit=nft-rollback /usr/sbin/nft flush ruleset
+  sudo nft -f /etc/nftables.conf
+  # у новому вікні: вхід SSH, sudo alerthub check, сайти відкриваються — тоді:
+  sudo systemctl stop nft-rollback.timer && sudo systemctl enable nftables
+  ```
+
+  Якщо щось зламалося, за 5 хвилин правила знімуться самі.
 
 ## Webhook
 

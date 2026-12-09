@@ -64,8 +64,11 @@
 ```ini
 [Service]
 IPAddressDeny=any
-IPAddressAllow=localhost 10.77.0.1
+IPAddressAllow=localhost 10.77.0.1 10.77.0.50
 ```
-(`localhost` — reverse proxy й MariaDB на цьому сервері; далі — proxy в тунелі чи сервер БД).
+(`localhost` — reverse proxy й MariaDB на цьому сервері; `10.77.0.1` — proxy в тунелі чи
+сервер БД; `10.77.0.50` — власна адреса в тунелі, якщо до alerthub за нею звертаються
+програми на цьому ж сервері). Обмеження діє в обидва боки — і на вихідні, і на вхідні
+з'єднання.
 Без власного виходу в інтернет API ukrainealarm доступний через proxy — див.
 [proxy.md](proxy.md#сервер-без-публічної-адреси).
