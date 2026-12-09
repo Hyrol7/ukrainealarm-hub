@@ -13,7 +13,8 @@
 ## 2. Програма
 
 ```bash
-V=1.0.0
+# остання версія (без API GitHub і його лімітів)
+V=$(curl -fsSIL -o /dev/null -w '%{url_effective}' https://github.com/Hyrol7/ukrainealarm-hub/releases/latest); V=${V##*/v}
 cd "$(mktemp -d)"
 curl -fLO https://github.com/Hyrol7/ukrainealarm-hub/releases/download/v$V/alerthub-$V.tar.gz
 curl -fLO https://github.com/Hyrol7/ukrainealarm-hub/releases/download/v$V/SHA256SUMS
@@ -68,5 +69,9 @@ sudo alerthub admin setup              # пароль і 2FA адмінки (н�
 sudo alerthub token add --name "Мій телефон" --regions 32
 curl -H "Authorization: Bearer ac_…" "https://alerts.example.com/api/v1/status?regions=32"
 ```
+
+## 7. Резервні копії
+
+Щоденна копія бази за таймером systemd — [maintenance.md](maintenance.md#резервні-копії).
 
 Далі: [tokens.md](tokens.md), [api.md](api.md), [maintenance.md](maintenance.md).

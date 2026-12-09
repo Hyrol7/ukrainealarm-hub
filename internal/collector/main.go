@@ -335,15 +335,15 @@ func checkCode(cfg Config) int {
 			case resp.StatusCode == 401 && strings.Contains(string(body), `data-code="401"`):
 				return "ланцюжок до збирача працює (непідписаний запит отримав 401 від збирача)", nil
 			case resp.StatusCode == 403:
-				return "", fmt.Errorf("HTTP 403: запит блокує CDN або фаєрвол перед alertd (напр. Cloudflare WAF / Bot Fight Mode)")
+				return "", fmt.Errorf("HTTP 403: запит блокує CDN або фаєрвол перед збирачем (напр. Cloudflare WAF / Bot Fight Mode)")
 			case resp.StatusCode == 404 && strings.Contains(string(body), `data-code="404"`):
-				return "", fmt.Errorf("HTTP 404 від alertd: HOOK_SECRET у PUBLIC_HOOK_URL не збігається")
+				return "", fmt.Errorf("HTTP 404 від збирача: HOOK_SECRET у PUBLIC_HOOK_URL не збігається")
 			case resp.StatusCode == 404:
-				return "", fmt.Errorf("HTTP 404: reverse proxy не передає цей шлях на alertd")
+				return "", fmt.Errorf("HTTP 404: reverse proxy не передає цей шлях на збирач")
 			case resp.StatusCode == 503 && strings.Contains(string(body), `data-code="503"`):
-				return "", fmt.Errorf("HTTP 503: alertd ще не завантажив ключ підпису")
+				return "", fmt.Errorf("HTTP 503: збирач ще не завантажив ключ підпису")
 			case resp.StatusCode == 502 || resp.StatusCode == 503:
-				return "", fmt.Errorf("HTTP %d: alertd не запущений або reverse proxy не бачить HOOK_LISTEN (%s)", resp.StatusCode, cfg.HookListen)
+				return "", fmt.Errorf("HTTP %d: збирач не запущений або reverse proxy не бачить HOOK_LISTEN (%s)", resp.StatusCode, cfg.HookListen)
 			}
 			return "", fmt.Errorf("неочікувано: HTTP %d %s", resp.StatusCode, clean(string(body), 120))
 		})
@@ -543,7 +543,7 @@ func Run(ctx context.Context, cfg Config, o Options) error {
 	localSrv := &http.Server{Handler: srv.LocalHandler(), ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = hookSrv.Serve(hookLn) }()
 	go func() { _ = localSrv.Serve(localLn) }()
-	logf("alertd %s: webhook on %s/hook/…, local api on %s, db %s", version, cfg.HookListen, cfg.LocalListen, db.Redact(cfg.DSN))
+	logf("collector %s: webhook on %s/hook/…, local api on %s, db %s", version, cfg.HookListen, cfg.LocalListen, db.Redact(cfg.DSN))
 
 	// Webhook приймаються одразу; паралельно — дерево регіонів і початкова звірка.
 	go srv.syncLoop(ctx, up)

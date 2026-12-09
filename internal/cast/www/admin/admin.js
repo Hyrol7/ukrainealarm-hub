@@ -1,4 +1,4 @@
-// alertcast — адмінка. Без бібліотек; DOM будується через h(), тож дані ніколи не потрапляють
+// alerthub — адмінка. Без бібліотек; DOM будується через h(), тож дані ніколи не потрапляють
 // у розмітку як HTML (крім QR — це SVG, згенерований сервером).
 "use strict";
 
@@ -132,7 +132,7 @@ function shell(active, ...content) {
   errHost = main;
   fill($root, h("div", { cls: "app" },
     h("nav", { cls: "side", "aria-label": "Розділи" },
-      h("span", { cls: "brand mono" }, "alertcast · адмінка"),
+      h("span", { cls: "brand mono" }, "alerthub · адмінка"),
       link("/", "mon", "Моніторинг", ICON.mon),
       link("/tokens", "tok", "Токени", ICON.tok),
       link("/test", "test", "Тестова область", ICON.test),
@@ -227,7 +227,7 @@ function pageLogin() {
       }
     },
   },
-    h("span", { cls: "mono k" }, "alertcast · адмінка"),
+    h("span", { cls: "mono k" }, "alerthub · адмінка"),
     h("h1", {}, "Вхід"),
     !ME.configured && h("div", { cls: "err" }, "Вхід ще не налаштовано. На сервері: ", h("span", { cls: "mono" }, "sudo alerthub admin setup")),
     h("label", { cls: "f" }, "Пароль", pw),
@@ -401,8 +401,8 @@ async function pageMonitoring() {
     const src = o.source, ad = o.alertd || {};
     const tile = (k, dot, v, sub) => h("div", { cls: "card tile" }, h("span", { cls: "k" }, k), h("span", { cls: "v" }, dot && h("span", { cls: "dot " + dot }), v), h("span", { cls: "k" }, sub));
     fill(tiles, 
-      tile("alertcast", "ok", "online", h("span", { cls: "mono" }, o.version + " · працює " + dur(o.now - o.started))),
-      tile("Зв'язок з alertd", src.connected ? "ok" : "bad", src.connected ? "потік відкритий" : "немає зв'язку",
+      tile("alerthub", "ok", "online", h("span", { cls: "mono" }, o.version + " · працює " + dur(o.now - o.started))),
+      tile("Зв'язок зі збирачем", src.connected ? "ok" : "bad", src.connected ? "потік відкритий" : "немає зв'язку",
         src.connected ? ["перепідключень: ", h("span", { cls: "mono" }, src.reconnects), " · resync: ", h("span", { cls: "mono" }, src.resyncs)] : (src.lastError || "")),
       tile("Дані", src.stale ? "warn" : "ok", src.stale ? "застарілі" : "свіжі",
         src.verifiedAt > 0 ? ["звірка з API ", h("span", { cls: "mono" }, dur(o.now - src.verifiedAt)), " тому"] : "звірки ще не було"),
@@ -413,7 +413,7 @@ async function pageMonitoring() {
     const t = (s) => (s ? hms(s) + " · " + ago(s) : "—");
     const paused = ad.apiPausedUntil && new Date(ad.apiPausedUntil) > new Date() ? "до " + hms(ad.apiPausedUntil) : "ні";
     fill(cards, 
-      h("section", { cls: "card" }, h("h2", { cls: "h2" }, "alertd (збирач)"),
+      h("section", { cls: "card" }, h("h2", { cls: "h2" }, "Збирач"),
         o.alertdError ? h("div", { cls: "err" }, "Немає відповіді: " + o.alertdError) : h("div", {},
           kv("Останній webhook", t(ad.lastWebhook)),
           kv("Остання звірка з API", t(ad.lastSync)),
@@ -423,8 +423,8 @@ async function pageMonitoring() {
           kv("Пауза API (429)", paused),
           kv("Записів БД не вдалося", num(ad.db && ad.db.dropped)),
           kv("Працює", (ad.version || "?") + " · " + (ad.uptime || "?"))),
-        h("span", { cls: "k" }, "Лічильники alertd — з його запуску.")),
-      h("section", { cls: "card" }, h("h2", { cls: "h2" }, "alertcast (розсилач)"), h("div", {},
+        h("span", { cls: "k" }, "Лічильники збирача — з запуску служби.")),
+      h("section", { cls: "card" }, h("h2", { cls: "h2" }, "Роздача"), h("div", {},
         kv("Запитів за останню хвилину", num(o.lastMinute.ok + o.lastMinute.unauth + o.lastMinute.forbid + o.lastMinute.limited)),
         kv("Успішних за 24 год", num(o.requests24.ok)),
         kv("401 / 403 за 24 год", num(o.requests24.unauth) + " / " + num(o.requests24.forbid)),
@@ -447,7 +447,7 @@ async function pageMonitoring() {
     const hasData = full.some((v) => v != null) || del.some((v) => v != null);
     fill(latency, 
       h("div", { cls: "head" }, h("h2", { cls: "h2" }, "Затримка за 24 год ", h("span", { cls: "k" }, "· медіана за 10 хв")),
-        h("div", { cls: "legend" }, lg("#1B1B19", null, "повний шлях: подія ukrainealarm → пристрій"), lg("#D9822B", "5 3", "ukrainealarm → alertd (webhook)"), lg("#2B6CB0", null, "alertd → пристрій (наша доставка)"))),
+        h("div", { cls: "legend" }, lg("#1B1B19", null, "повний шлях: подія ukrainealarm → пристрій"), lg("#D9822B", "5 3", "ukrainealarm → збирач (webhook)"), lg("#2B6CB0", null, "збирач → пристрій (наша доставка)"))),
       h("div", { cls: "grid3" },
         stat("Повний шлях, медіана / p90", quant(full, 0.5), quant(fullP, 0.9), fmtSec),
         stat("Webhook, медіана / p90", quant(web, 0.5), quant(webP, 0.9), fmtSec),
@@ -832,7 +832,7 @@ async function pageTest() {
   shell("test",
     h("div", { cls: "head" }, h("div", { cls: "col" }, h("h1", {}, "Тестова область"), h("span", { cls: "k" }, "Вигадані регіони для перевірки пристроїв, ботів і сторінок")),
       h("div", { cls: "btns" }, reset, clearBtn)),
-    h("div", { cls: "okmsg" }, "Бачать лише токени, яким тестову область дозволено явно. Кожна відповідь має \"test\": true. У сумісному v3, на публічній головній і в alertd її немає. Тривоги знімаються самі через 1 год без змін."),
+    h("div", { cls: "okmsg" }, "Бачать лише токени, яким тестову область дозволено явно. Кожна відповідь має \"test\": true. У сумісному v3, на публічній головній і в збирачі її немає. Тривоги знімаються самі через 1 год без змін."),
     h("div", { cls: "row" }, regionsCard, side));
   draw();
   const t = setInterval(async () => { try { data = await api("GET", "/test", null, true); draw(); } catch (e) { /* далі */ } }, 15000);

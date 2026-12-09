@@ -35,10 +35,12 @@ IOSchedulingClass=best-effort
 IOSchedulingPriority=0
 
 # Мережа. Служба ходить до API ukrainealarm (або до проміжного proxy, UA_API_BASE) і, якщо
-# DB_DSN — tcp, до сервера БД. Щоб ядро заборонило все інше, розкоментуйте й перелічіть
-# дозволені адреси (localhost — reverse proxy і MariaDB на цьому сервері), напр.:
+# DB_DSN — tcp, до сервера БД. Щоб ядро заборонило все інше (в обидва боки), задайте в
+# drop-in (sudo systemctl edit alerthub) дозволені адреси: localhost — reverse proxy і MariaDB
+# на цьому сервері; proxy в тунелі; власна адреса в тунелі, якщо за нею до служби ходять
+# програми з цього ж сервера. Напр.:
 #IPAddressDeny=any
-#IPAddressAllow=localhost 10.77.0.1
+#IPAddressAllow=localhost 10.77.0.1 10.77.0.50
 
 # Ізоляція
 NoNewPrivileges=yes

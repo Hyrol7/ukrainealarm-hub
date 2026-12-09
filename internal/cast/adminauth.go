@@ -118,8 +118,8 @@ func totpMatch(secret, code string, now time.Time) int64 {
 }
 
 func otpauthURI(secret, account string) string {
-	v := url.Values{"secret": {secret}, "issuer": {"alertcast"}, "algorithm": {"SHA1"}, "digits": {"6"}, "period": {"30"}}
-	return "otpauth://totp/" + url.PathEscape("alertcast:"+account) + "?" + v.Encode()
+	v := url.Values{"secret": {secret}, "issuer": {"alerthub"}, "algorithm": {"SHA1"}, "digits": {"6"}, "period": {"30"}}
+	return "otpauth://totp/" + url.PathEscape("alerthub:"+account) + "?" + v.Encode()
 }
 
 // ---------- сховище й сесії ----------

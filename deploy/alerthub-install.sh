@@ -82,6 +82,7 @@ else
   echo "  6. Підписка:      sudo alerthub subscribe"
   echo "  7. Адмінка:       sudo alerthub admin setup   (пароль і 2FA)"
   echo "  8. Перший токен:  в адмінці або sudo alerthub token add --name \"Мій телефон\""
+  echo "  9. Резервні копії бази: $DOCS/maintenance.md#резервні-копії"
 fi
 VERSION=$(/usr/local/bin/alerthub version)
 echo

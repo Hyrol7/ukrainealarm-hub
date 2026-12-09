@@ -349,7 +349,7 @@ func (a *App) serveAPI(w0 http.ResponseWriter, r *http.Request, ipSource string,
 			logf("auth: %s blocked for %s after repeated failures", ip, a.guard.banFor)
 			a.journal.Add("ban", ip.String(), "Адресу заблоковано на %s після повторних невдалих спроб", humanDur(a.guard.banFor))
 		}
-		w.Header().Set("WWW-Authenticate", `Bearer realm="alertcast"`)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="alerthub"`)
 		apiError(w, r, http.StatusUnauthorized, "unauthorized")
 		return
 	}

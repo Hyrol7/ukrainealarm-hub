@@ -247,7 +247,7 @@ func adminCall(sock string, req adminReq) (adminResp, error) {
 		if errors.Is(err, os.ErrPermission) {
 			return adminResp{}, errors.New("немає доступу до сокета служби — запустіть через sudo")
 		}
-		return adminResp{}, fmt.Errorf("служба alertcast не відповідає (%v) — sudo systemctl status alertcast", err)
+		return adminResp{}, fmt.Errorf("служба alerthub не відповідає (%v) — sudo systemctl status alerthub", err)
 	}
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
@@ -256,7 +256,7 @@ func adminCall(sock string, req adminReq) (adminResp, error) {
 	}
 	var resp adminResp
 	if err := json.NewDecoder(bufio.NewReader(c)).Decode(&resp); err != nil {
-		return adminResp{}, errors.New("служба закрила з'єднання (див. journalctl -u alertcast)")
+		return adminResp{}, errors.New("служба закрила з'єднання (див. journalctl -u alerthub)")
 	}
 	if !resp.OK {
 		return resp, errors.New(resp.Error)

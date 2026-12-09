@@ -406,10 +406,10 @@ func Run(ctx context.Context, cfg Config, o Options) error {
 	}
 	go src.Run(ctx)
 	go app.maintenance(ctx)
-	app.journal.Add("service", "", "Службу запущено (alertcast %s)", version)
+	app.journal.Add("service", "", "Службу запущено (alerthub %s)", version)
 	sdNotify("READY=1")
 	go runWatchdog(ctx, watchdogInterval(), app.probe, sdNotify)
-	logf("alertcast %s: public %s (ip: %s), vpn %s (ip: %s), admin %s, local %s, alertd %s, %d tokens",
+	logf("cast %s: public %s (ip: %s), vpn %s (ip: %s), admin %s, local %s, collector %s, %d tokens",
 		version, cfg.PublicListen, cfg.PublicIPSource, orNone(cfg.VPNListen), cfg.VPNIPSource, orNone(cfg.AdminListen),
 		cfg.LocalListen, cfg.AlertdURL, len(tokens.List()))
 	if webLn != nil && !app.admAuth.Configured() {
@@ -606,9 +606,9 @@ func checkCmd(cfg Config) int {
 			case code == 403:
 				return "", errors.New("HTTP 403: блокує CDN або фаєрвол (напр. Cloudflare WAF / Bot Fight Mode)")
 			case code == 429:
-				return "", errors.New("HTTP 429: ця адреса тимчасово заблокована лімітом alertcast")
+				return "", errors.New("HTTP 429: ця адреса тимчасово заблокована лімітом роздачі")
 			case code == 502 || code == 503 || code == 504:
-				return "", fmt.Errorf("HTTP %d: alertcast не запущений або proxy не бачить %s", code, cfg.PublicListen)
+				return "", fmt.Errorf("HTTP %d: роздача не запущена або proxy не бачить %s", code, cfg.PublicListen)
 			}
 			return "", fmt.Errorf("неочікувано: HTTP %d", code)
 		})
