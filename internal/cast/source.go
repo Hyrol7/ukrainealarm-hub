@@ -109,7 +109,7 @@ func (s *Source) Run(ctx context.Context) {
 		}
 		if errors.Is(err, errResync) {
 			s.resyncs.Add(1)
-			s.journal.Add("data", "", "Стан перечитано з alertd повністю (resync)")
+			s.journal.Add("data", "", "Стан перечитано зі збирача повністю (resync)")
 			needState = true
 			backoff = 200 * time.Millisecond
 			continue
@@ -145,7 +145,7 @@ func (s *Source) get(ctx context.Context, path string, out any) error {
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("alertd %s: HTTP %d", path, resp.StatusCode)
+		return fmt.Errorf("збирач %s: HTTP %d", path, resp.StatusCode)
 	}
 	s.lastContact.Store(time.Now().UnixMilli())
 	return json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(out)
@@ -157,7 +157,7 @@ func (s *Source) loadRegions(ctx context.Context) error {
 		return err
 	}
 	if len(rs) == 0 {
-		return errors.New("alertd: дерево регіонів ще порожнє")
+		return errors.New("збирач: дерево регіонів ще порожнє")
 	}
 	old := s.state.Tree()
 	t := BuildTree(withTestRegions(rs))
@@ -215,7 +215,7 @@ func (s *Source) loadState(ctx context.Context) error {
 		return err
 	}
 	if st.API != 1 {
-		return fmt.Errorf("alertd: непідтримувана версія API %d (потрібна 1)", st.API)
+		return fmt.Errorf("збирач: непідтримувана версія API %d (потрібна 1)", st.API)
 	}
 	alerts := make([]*Alert, 0, len(st.Active))
 	for _, it := range st.Active {
@@ -229,7 +229,7 @@ func (s *Source) loadState(ctx context.Context) error {
 	s.epochV.Store(st.Epoch)
 	s.everLoaded.Store(true)
 	s.hub.NotifyAll()
-	logf("state from alertd: %d active, seq=%d, epoch=%s", len(alerts), st.Seq, st.Epoch)
+	logf("state from collector: %d active, seq=%d, epoch=%s", len(alerts), st.Seq, st.Epoch)
 	return nil
 }
 
@@ -267,7 +267,7 @@ func (s *Source) stream(ctx context.Context) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("alertd /events: HTTP %d", resp.StatusCode)
+		return fmt.Errorf("збирач /events: HTTP %d", resp.StatusCode)
 	}
 	var alive atomic.Int64
 	alive.Store(time.Now().UnixMilli())
@@ -280,7 +280,7 @@ func (s *Source) stream(ctx context.Context) error {
 				return
 			case <-t.C:
 				if time.Since(time.UnixMilli(alive.Load())) > s.idleTimeout {
-					logf("alertd stream idle > %s, reconnecting", s.idleTimeout)
+					logf("collector stream idle > %s, reconnecting", s.idleTimeout)
 					cancel()
 					return
 				}
@@ -318,10 +318,10 @@ func (s *Source) stream(ctx context.Context) error {
 				Epoch string `json:"epoch"`
 			}
 			if json.Unmarshal([]byte(data), &h) != nil || h.API != 1 {
-				return fmt.Errorf("alertd: некоректний hello: %.200s", data)
+				return fmt.Errorf("збирач: некоректний hello: %.200s", data)
 			}
 			if h.Epoch != s.epoch {
-				logf("alertd epoch changed (%s → %s): full resync", s.epoch, h.Epoch)
+				logf("collector epoch changed (%s → %s): full resync", s.epoch, h.Epoch)
 				return errResync
 			}
 			gotHello = true
@@ -330,11 +330,11 @@ func (s *Source) stream(ctx context.Context) error {
 			return errResync
 		case "alert":
 			if !gotHello {
-				return errors.New("alertd: подія до hello")
+				return errors.New("збирач: подія до hello")
 			}
 			var ev alertdEvent
 			if err := json.Unmarshal([]byte(data), &ev); err != nil {
-				logf("alertd: bad event %s: %v", clean(data, 200), err)
+				logf("collector: bad event %s: %v", clean(data, 200), err)
 				break
 			}
 			if n, err := strconv.ParseInt(id, 10, 64); err == nil && n > s.seq {
@@ -377,7 +377,7 @@ func readLine(r *bufio.Reader, max int) (string, error) {
 		}
 		b = append(b, chunk...)
 		if len(b) > max {
-			return "", errors.New("alertd: задовгий рядок у потоці")
+			return "", errors.New("збирач: задовгий рядок у потоці")
 		}
 		if !isPrefix {
 			return string(b), nil
@@ -424,7 +424,7 @@ func (s *Source) staleLoop(ctx context.Context) {
 			if s.lastStale.Swap(st) != st {
 				logf("data stale: %v", st)
 				if st {
-					s.journal.Add("data", "", "Дані застаріли: немає зв'язку з alertd або давно не було звірки з API")
+					s.journal.Add("data", "", "Дані застаріли: немає зв'язку зі збирачем або давно не було звірки з API")
 				} else {
 					s.journal.Add("data", "", "Дані знову свіжі")
 				}

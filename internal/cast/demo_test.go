@@ -95,7 +95,7 @@ func seedDemo(t *testing.T, ta *testApp, dir string) {
 		m.tokHist[tk.ID] = append(m.tokHist[tk.ID], TokenMinute{T: tm, Req: int64(1 + rnd.Intn(3))})
 	}
 	m.mu.Unlock()
-	ta.journal.Add("service", "", "Службу запущено (alertcast %s)", version)
-	ta.journal.Add("data", "", "Стан перечитано з alertd повністю (resync)")
+	ta.journal.Add("service", "", "Службу запущено (alerthub %s)", version)
+	ta.journal.Add("data", "", "Стан перечитано зі збирача повністю (resync)")
 
 }

@@ -133,7 +133,7 @@ func fetchUpstream(base, token string) ([]cmpRecord, error) {
 				wait, _ = strconv.Atoi(string(m[1]))
 				wait++
 			}
-			fmt.Printf("  ліміт API ukrainealarm (alertd щойно опитував) — чекаю %d с…\n", wait)
+			fmt.Printf("  ліміт API ukrainealarm (служба щойно опитувала) — чекаю %d с…\n", wait)
 			time.Sleep(time.Duration(wait) * time.Second)
 			continue
 		}
@@ -155,7 +155,7 @@ func fetchUpstream(base, token string) ([]cmpRecord, error) {
 func fetchOurs(local string) ([]cmpRecord, error) {
 	resp, err := (&http.Client{Timeout: 10 * time.Second}).Get("http://" + local + "/v3/alerts")
 	if err != nil {
-		return nil, fmt.Errorf("служба alertcast не відповідає на %s: %v", local, err)
+		return nil, fmt.Errorf("служба alerthub не відповідає на %s: %v", local, err)
 	}
 	defer resp.Body.Close()
 	var recs []cmpRecord
@@ -176,7 +176,7 @@ func verifyCmd(cfg Config) int {
 		return 2
 	}
 	base := env("UA_API_BASE", "https://api.ukrainealarm.com")
-	fmt.Println("Звірка з ukrainealarm (1 запит до API; alertd може пропустити одне своє опитування)…")
+	fmt.Println("Звірка з ukrainealarm (1 запит до API; служба може пропустити одне своє опитування)…")
 	up, err := fetchUpstream(base, token)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "помилка:", err)
@@ -222,7 +222,7 @@ func verifyCmd(cfg Config) int {
 			fmt.Printf("      лише в ukrainealarm: %s\n", m)
 		}
 		for _, x := range d.Extra {
-			fmt.Printf("      лише в alertcast:    %s\n", x)
+			fmt.Printf("      лише в alerthub:     %s\n", x)
 		}
 	}
 	return 1

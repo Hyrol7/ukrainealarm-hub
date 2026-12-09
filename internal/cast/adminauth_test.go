@@ -27,7 +27,7 @@ func TestTOTPVectors(t *testing.T) {
 	if totpMatch(sec, "005924", now) != -1 || totpMatch(sec, "", now) != -1 || totpMatch(sec, "05047", now) != -1 {
 		t.Fatal("far/empty/short code accepted")
 	}
-	if u := otpauthURI(sec, "admin"); !strings.HasPrefix(u, "otpauth://totp/alertcast:admin?") || !strings.Contains(u, "secret="+sec) {
+	if u := otpauthURI(sec, "admin"); !strings.HasPrefix(u, "otpauth://totp/alerthub:admin?") || !strings.Contains(u, "secret="+sec) {
 		t.Fatal(u)
 	}
 }
